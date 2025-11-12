@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Admin Dashboard - Gym</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="main-body">
+  <nav class="sidebar">
+    <div class="sidebar-header">
+      <h3>Gym Admin</h3>
+    </div>
+    <ul>
+      <li id="nav-dashboard"><a href="/dashboard.html">Dashboard</a></li>
+      <li id="nav-members"><a href="/members.html">Members</a></li>
+      <li id="nav-attendance"><a href="/attendance.html">Attendance Scanner</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <button id="logout-btn" class="btn btn-danger">Logout</button>
+    </div>
+  </nav>
+
+  <main class="content">
+    <header class="header">
+      <h1>Dashboard</h1>
+      <div class="theme-switcher">
+        <label for="theme-toggle">Dark Mode</label>
+        <input type="checkbox" id="theme-toggle" />
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <div class="card">
+        <h4>Total Members</h4>
+        <p id="total-members">--</p>
+      </div>
+      <div class="card">
+        <h4>Active Members</h4>
+        <p id="active-members">--</p>
+      </div>
+      <div class="card card-expiring">
+        <h4>Expiring Soon (3 days)</h4>
+        <p id="expiring-soon">--</p>
+      </div>
+      <div class="card card-expired">
+        <h4>Expired Members</h4>
+        <p id="expired-members">--</p>
+      </div>
+    </section>
+
+    <section class="chart-container card">
+      <h3>Last 7 Days Attendance</h3>
+      <canvas id="attendance-chart"></canvas>
+    </section>
+  </main>
+
+  <script src="/static/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const token = localStorage.getItem('gym-token');
+      if (!token) return window.location.href = '/index.html';
+
+      const headers = { 'Authorization': `Bearer ${token}` };
+
+      // ✅ Highlight active tab
+      document.getElementById('nav-dashboard')?.classList.add('active');
+
+      // ✅ Load stats
+      fetch('/api/dashboard/stats', { headers })
+        .then(res => res.ok ? res.json() : Promise.reject(res))
+        .then(data => {
+          document.getElementById('total-members').textContent = data.total_members;
+          document.getElementById('active-members').textContent = data.active_members;
+          document.getElementById('expiring-soon').textContent = data.expiring_soon_members;
+          document.getElementById('expired-members').textContent = data.expired_members;
+        })
+        .catch(err => console.error('Error loading stats:', err));
+
+      // ✅ Load chart
+      fetch('/api/dashboard/chart-data', { headers })
+        .then(res => res.ok ? res.json() : Promise.reject(res))
+        .then(data => {
+          renderAttendanceChart(data.labels, data.data);
+        })
+        .catch(err => console.error('Error loading chart data:', err));
+    });
+
+    function renderAttendanceChart(labels, data) {
+      const ctx = document.getElementById('attendance-chart').getContext('2d');
+      const isDarkMode = document.documentElement.classList.contains('dark-mode');
+      const gridColor = isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+      const labelColor = isDarkMode ? '#eee' : '#333';
+
+      new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Attendance',
+            data: data,
+            backgroundColor: 'rgba(75, 192, 192, 0.2)',
+            borderColor: 'rgba(75, 192, 192, 1)',
+            borderWidth: 2,
+            tension: 0.1,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { color: labelColor, precision: 0 },
+              grid: { color: gridColor }
+            },
+            x: {
+              ticks: { color: labelColor },
+              grid: { color: gridColor }
+            }
+          },
+          plugins: {
+            legend: {
+              labels: { color: labelColor }
+            }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

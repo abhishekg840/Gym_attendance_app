@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Attendance Scanner - Gym</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body class="main-body">
+  <nav class="sidebar">
+    <div class="sidebar-header"><h3>Gym Admin</h3></div>
+    <ul>
+      <li id="nav-dashboard"><a href="/dashboard.html">Dashboard</a></li>
+      <li id="nav-members"><a href="/members.html">Members</a></li>
+      <li id="nav-attendance"><a href="/attendance.html">Attendance Scanner</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <button id="logout-btn" class="btn btn-danger">Logout</button>
+    </div>
+  </nav>
+
+  <main class="content">
+    <header class="header">
+      <h1>Attendance Scanner</h1>
+      <div class="theme-switcher">
+        <label for="theme-toggle">Dark Mode</label>
+        <input type="checkbox" id="theme-toggle" />
+      </div>
+    </header>
+
+    <div class="attendance-layout">
+      <section class="card scanner-card">
+        <h2>Scan Member QR Code</h2>
+        <div id="qr-reader"></div>
+        <div id="scan-result" class="scan-message"></div>
+      </section>
+
+      <section class="card attendance-list-card">
+        <div class="table-header">
+          <h2>Today's Attendance</h2>
+          <button id="export-csv-btn" class="btn btn-secondary">Export as CSV</button>
+        </div>
+        <div class="table-container">
+          <table id="attendance-table">
+            <thead>
+              <tr>
+                <th>Member Name</th>
+                <th>Time Checked In</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const token = localStorage.getItem('gym-token');
+      if (!token) return location.href = '/index.html';
+      document.getElementById('nav-attendance')?.classList.add('active');
+
+      const headers = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
+      const scanResultEl = document.getElementById('scan-result');
+      const attendanceTableBody = document.querySelector('#attendance-table tbody');
+      let lastScanTime = 0;
+
+      const html5QrCode = new Html5Qrcode("qr-reader");
+      const qrCodeSuccessCallback = (decodedText) => {
+        const now = Date.now();
+        if (now - lastScanTime < 3000) return;
+        lastScanTime = now;
+        markAttendance(decodedText);
+      };
+
+      const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+      html5QrCode.start({ facingMode: "environment" }, config, qrCodeSuccessCallback)
+        .catch(err => {
+          console.error("Unable to start QR scanner", err);
+          scanResultEl.textContent = "Error: Could not start camera. Please grant camera permissions.";
+          scanResultEl.className = 'scan-message error-message';
+        });
+
+      async function markAttendance(memberId) {
+        scanResultEl.textContent = 'Processing...';
+        scanResultEl.className = 'scan-message';
+
+        try {
+          const response = await fetch('/api/attendance/mark', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ member_id: parseInt(memberId) })
+          });
+
+          if (response.status === 401) return location.href = '/index.html';
+          const result = await response.json();
+
+          if (response.ok) {
+            scanResultEl.textContent = `Success: ${result.member_name} checked in!`;
+            scanResultEl.className = 'scan-message success-message';
+            addAttendanceRow(result);
+          } else {
+            scanResultEl.textContent = `Error: ${result.detail}`;
+            scanResultEl.className = 'scan-message error-message';
+          }
+        } catch (error) {
+          console.error('Error marking attendance:', error);
+          scanResultEl.textContent = 'An unknown error occurred.';
+          scanResultEl.className = 'scan-message error-message';
+        }
+      }
+
+      async function loadTodaysAttendance() {
+        try {
+          const response = await fetch('/api/attendance/today', { headers });
+          if (!response.ok) {
+            if (response.status === 401) return location.href = '/index.html';
+            throw new Error('Failed to load attendance');
+          }
+          const attendanceList = await response.json();
+          attendanceTableBody.innerHTML = '';
+          attendanceList.forEach(addAttendanceRow);
+        } catch (error) {
+          console.error('Error loading attendance:', error);
+        }
+      }
+
+      function addAttendanceRow(record) {
+        const tr = document.createElement('tr');
+        const time = new Date(record.timestamp).toLocaleTimeString('en-IN', {
+          hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+        tr.innerHTML = `<td>${record.member_name}</td><td>${time}</td>`;
+        attendanceTableBody.prepend(tr);
+      }
+
+      document.getElementById('export-csv-btn').onclick = async () => {
+        try {
+          const response = await fetch('/api/attendance/export-csv', { headers });
+          if (!response.ok) {
+            if (response.status === 401) return location.href = '/index.html';
+            throw new Error('Failed to download CSV');
+          }
+
+          const blob = await response.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `attendance_${new Date().toISOString().split('T')[0]}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          window.URL.revokeObjectURL(url);
+          document.body.removeChild(a);
+        } catch (error) {
+          console.error('Error exporting CSV:', error);
+          alert('Error exporting CSV.');
+        }
+      };
+
+      loadTodaysAttendance();
+    });
+  </script>
+</body>
+</html>

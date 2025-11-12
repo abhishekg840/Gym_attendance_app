@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Manage Members - Gym</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="main-body">
+  <nav class="sidebar">
+    <div class="sidebar-header"><h3>Gym Admin</h3></div>
+    <ul>
+      <li id="nav-dashboard"><a href="/dashboard.html">Dashboard</a></li>
+      <li id="nav-members"><a href="/members.html">Members</a></li>
+      <li id="nav-attendance"><a href="/attendance.html">Attendance Scanner</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <button id="logout-btn" class="btn btn-danger">Logout</button>
+    </div>
+  </nav>
+
+  <main class="content">
+    <header class="header">
+      <h1>Manage Members</h1>
+      <div class="theme-switcher">
+        <label for="theme-toggle">Dark Mode</label>
+        <input type="checkbox" id="theme-toggle" />
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="table-header">
+        <h2>All Members</h2>
+        <button id="add-member-btn" class="btn btn-primary">Add New Member</button>
+      </div>
+      <div class="table-container">
+        <table id="members-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Phone</th>
+              <th>Plan</th>
+              <th>Expiry</th>
+              <th>Status</th>
+              <th>QR</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="member-modal" class="modal">
+    <div class="modal-content card">
+      <span class="close-modal">&times;</span>
+      <h2 id="modal-title">Add New Member</h2>
+      <form id="member-form">
+        <input type="hidden" id="member-id" />
+        <div class="form-group"><label for="name">Full Name</label><input type="text" id="name" required /></div>
+        <div class="form-group"><label for="phone">Phone Number</label><input type="tel" id="phone" required /></div>
+        <div class="form-group">
+          <label for="plan">Membership Plan</label>
+          <select id="plan" required>
+            <option value="1 Month">1 Month</option>
+            <option value="3 Months">3 Months</option>
+            <option value="6 Months">6 Months</option>
+            <option value="1 Year">1 Year</option>
+          </select>
+        </div>
+        <div class="form-group"><label for="start-date">Start Date</label><input type="date" id="start-date" required /></div>
+        <p id="expiry-date-display" class="expiry-note"></p>
+        <button type="submit" class="btn btn-primary">Save Member</button>
+        <div id="modal-error" class="error-message"></div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const token = localStorage.getItem('gym-token');
+      if (!token) return location.href = '/index.html';
+      document.getElementById('nav-members')?.classList.add('active');
+
+      const headers = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
+      const modal = document.getElementById('member-modal');
+      const form = document.getElementById('member-form');
+      const errorBox = document.getElementById('modal-error');
+      const tableBody = document.querySelector('#members-table tbody');
+      const planSelect = document.getElementById('plan');
+      const startDateInput = document.getElementById('start-date');
+      const expiryDisplay = document.getElementById('expiry-date-display');
+
+      planSelect.onchange = updateExpiryDate;
+      startDateInput.onchange = updateExpiryDate;
+
+      document.getElementById('add-member-btn').onclick = () => {
+        form.reset();
+        document.getElementById('member-id').value = '';
+        startDateInput.value = new Date().toISOString().split('T')[0];
+        updateExpiryDate();
+        errorBox.textContent = '';
+        modal.classList.add('show');
+      };
+
+      document.querySelector('.close-modal').onclick = () => modal.classList.remove('show');
+      window.onclick = (e) => { if (e.target === modal) modal.classList.remove('show'); };
+
+      function updateExpiryDate() {
+        if (!startDateInput.value) return expiryDisplay.textContent = "Please select a start date.";
+        const startDate = new Date(startDateInput.value);
+        startDate.setMinutes(startDate.getMinutes() + startDate.getTimezoneOffset());
+        let expiryDate = new Date(startDate);
+        const plans = { '1 Month': 1, '3 Months': 3, '6 Months': 6, '1 Year': 12 };
+        if (planSelect.value === '1 Year') expiryDate.setFullYear(expiryDate.getFullYear() + 1);
+        else expiryDate.setMonth(expiryDate.getMonth() + plans[planSelect.value]);
+        expiryDate.setDate(expiryDate.getDate() - 1);
+        expiryDisplay.textContent = `Membership will expire on: ${expiryDate.toLocaleDateString()}`;
+        return expiryDate;
+      }
+
+      async function loadMembers() {
+        const res = await fetch('/api/members/', { headers });
+        if (!res.ok) return location.href = '/index.html';
+        const members = await res.json();
+        tableBody.innerHTML = '';
+        members.forEach(m => {
+          const tr = document.createElement('tr');
+          tr.className = m.status === 'Expired' ? 'status-expired' : m.status === 'Expiring Soon' ? 'status-expiring' : '';
+          tr.innerHTML = `
+            <td>${m.name}</td>
+            <td>${m.phone}</td>
+            <td>${m.plan}</td>
+            <td>${new Date(m.expiry_date).toLocaleDateString()}</td>
+            <td>${m.status} (${m.remaining_days} days)</td>
+            <td><a href="/qr_codes/${m.id}.png" target="_blank" class="btn btn-sm btn-secondary">QR</a></td>
+            <td>
+              <button class="btn btn-sm btn-secondary" onclick="editMember(${m.id})">Edit</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteMember(${m.id})">Delete</button>
+            </td>`;
+          tableBody.appendChild(tr);
+        });
+      }
+
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        errorBox.textContent = '';
+        const expiryDate = updateExpiryDate();
+        if (!expiryDate) return errorBox.textContent = 'Invalid start date.';
+        const data = {
+          name: document.getElementById('name').value,
+          phone: document.getElementById('phone').value,
+          plan: planSelect.value,
+          start_date: startDateInput.value,
+          expiry_date: expiryDate.toISOString().split('T')[0]
+        };
+        const id = document.getElementById('member-id').value;
+        const url = id ? `/api/members/${id}` : '/api/members/';
+        const method = id ? 'PUT' : 'POST';
+        const res = await fetch(url, { method, headers, body: JSON.stringify(data) });
+        if (res.ok) {
+          modal.classList.remove('show');
+          loadMembers();
+        } else {
+          const err = await res.json();
+          errorBox.textContent = err.detail || 'Failed to save member.';
+        }
+      };
+
+      window.editMember = async (id) => {
+        const res = await fetch(`/api/members/${id}`, { headers });
+        if (!res.ok) return alert('Member not found');
+        const m = await res.json();
+        document.getElementById('member-id').value = m.id;
+        document.getElementById('name').value = m.name;
+        document.getElementById('phone').value = m.phone;
+        planSelect.value = m.plan;
+        startDateInput.value = m.start_date;
+        updateExpiryDate();
+        errorBox.textContent = '';
+        modal.classList.add('show');
+      };
+
+      window.deleteMember = async (id) => {
+        if (!confirm('Delete this member?')) return;
+        const res = await fetch(`/api/members/${id}`, { method: 'DELETE', headers });
+        if (res.ok) loadMembers();
+        else alert('Failed to delete member.');
+      };
+
+      // Initial load
+      loadMembers();
+    });
+  </script>
+</body>
+</html>
