@@ -3,19 +3,19 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from . import models, database, crud, schemas
-from .routes import auth, members, attendance, dashboard
+from .routes import auth, members, attendance, dashboard, member_auth, member_dashboard
 import os, json
 
 # ✅ Create DB tables
 models.Base.metadata.create_all(bind=database.engine)
 
 # ✅ Initialize FastAPI app
-app = FastAPI(title="Gym Admin API")
+app = FastAPI(title="Gym Management API")
 
 # ✅ CORS setup
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # You can restrict this in production
+    allow_origins=["*"],  # Restrict in production if needed
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -23,9 +23,9 @@ app.add_middleware(
 
 # ✅ Serve static assets
 app.mount("/static", StaticFiles(directory="frontend/static"), name="static")
-app.mount("/qr_codes", StaticFiles(directory="qr_codes"), name="qr_codes")  # ✅ Serve QR images
+app.mount("/qr_codes", StaticFiles(directory="qr_codes"), name="qr_codes")
 
-# ✅ Serve frontend HTML pages manually
+# ✅ Serve frontend HTML pages
 @app.get("/")
 @app.get("/index.html")
 def serve_index():
@@ -43,11 +43,21 @@ def serve_members():
 def serve_attendance():
     return FileResponse("frontend/attendance.html")
 
+@app.get("/member_login.html")
+def serve_member_login():
+    return FileResponse("frontend/member_login.html")
+
+@app.get("/member_dashboard.html")
+def serve_member_dashboard():
+    return FileResponse("frontend/member_dashboard.html")
+
 # ✅ Include API routers
-app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
+app.include_router(auth.router, prefix="/api/auth", tags=["Admin Auth"])
 app.include_router(members.router, prefix="/api/members", tags=["Members"])
 app.include_router(attendance.router, prefix="/api/attendance", tags=["Attendance"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
+app.include_router(member_auth.router, prefix="/api/member", tags=["Member Auth"])
+app.include_router(member_dashboard.router, prefix="/api/member", tags=["Member Dashboard"])
 
 # ✅ Create default admin user on startup
 @app.on_event("startup")

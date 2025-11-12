@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Member Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="main-body">
+  <main class="content">
+    <header class="header">
+      <h1>Welcome Member</h1>
+      <div class="theme-switcher">
+        <label for="theme-toggle">Dark Mode</label>
+        <input type="checkbox" id="theme-toggle" />
+      </div>
+      <button id="logout-btn" class="btn btn-danger">Logout</button>
+    </header>
+
+    <!-- ✅ Membership Info -->
+    <section class="card">
+      <h3>Your Membership</h3>
+      <p><strong>Plan:</strong> <span id="plan">--</span></p>
+      <p><strong>Start Date:</strong> <span id="start-date">--</span></p>
+      <p><strong>Expiry Date:</strong> <span id="expiry-date">--</span></p>
+      <p><strong>QR Code:</strong><br/>
+        <img id="qr-image" src="" alt="QR Code" width="150" />
+      </p>
+    </section>
+
+    <!-- ✅ Attendance History -->
+    <section class="card">
+      <h3>Attendance History</h3>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="attendance-list"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const token = localStorage.getItem('member-token');
+    if (!token) window.location.href = '/member_login.html';
+
+    const headers = { Authorization: `Bearer ${token}` };
+
+    // ✅ Dark mode toggle
+    const toggle = document.getElementById('theme-toggle');
+    toggle.checked = document.body.classList.contains('dark-mode');
+    toggle.addEventListener('change', () => {
+      document.body.classList.toggle('dark-mode');
+    });
+
+    // ✅ Logout
+    document.getElementById('logout-btn').onclick = () => {
+      localStorage.removeItem('member-token');
+      window.location.href = '/member_login.html';
+    };
+
+    // ✅ Load member info
+    fetch('/api/member/me', { headers })
+      .then(res => res.ok ? res.json() : Promise.reject(res))
+      .then(data => {
+        document.getElementById('plan').textContent = data.plan;
+        document.getElementById('start-date').textContent = data.start_date;
+        document.getElementById('expiry-date').textContent = data.expiry_date;
+        if (data.qr_path) {
+          document.getElementById('qr-image').src = data.qr_path;
+        }
+      })
+      .catch(() => window.location.href = '/member_login.html');
+
+    // ✅ Load attendance history
+    fetch('/api/member/attendance', { headers })
+      .then(res => res.ok ? res.json() : Promise.reject(res))
+      .then(data => {
+        const list = document.getElementById('attendance-list');
+        list.innerHTML = '';
+        data.forEach(entry => {
+          const dt = new Date(entry.timestamp);
+          const date = dt.toLocaleDateString('en-IN');
+          const time = dt.toLocaleTimeString('en-IN', {
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+          });
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>${date}</td><td>${time}</td>`;
+          list.appendChild(tr);
+        });
+      })
+      .catch(() => console.error('Failed to load attendance'));
+  </script>
+</body>
+</html>

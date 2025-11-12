@@ -1,20 +1,24 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 from datetime import date, datetime
 from typing import Optional, List
 
-# Auth models
-class UserCreate(BaseModel):
-    username: str
-    password: str
-
+# ✅ Auth Schemas
 class Token(BaseModel):
     access_token: str
     token_type: str
 
-class TokenData(BaseModel):
-    username: Optional[str] = None
+class UserCreate(BaseModel):
+    username: str
+    password: str
 
-# Member models
+class User(BaseModel):
+    id: int
+    username: str
+
+    class Config:
+        orm_mode = True
+
+# ✅ Member Schemas
 class MemberBase(BaseModel):
     name: str
     phone: str
@@ -23,37 +27,36 @@ class MemberBase(BaseModel):
     expiry_date: date
 
 class MemberCreate(MemberBase):
-    pass
+    password: str  # ✅ For member login
 
 class MemberUpdate(MemberBase):
-    pass
+    password: Optional[str] = None
 
 class Member(MemberBase):
     id: int
-    model_config = ConfigDict(from_attributes=True)
+    qr_path: Optional[str]  # ✅ For QR display
 
-class MemberOut(MemberBase):
+    class Config:
+        orm_mode = True
+
+# ✅ Attendance Schema
+class Attendance(BaseModel):
     id: int
-    status: str
-    remaining_days: int
-
-# Attendance models
-class AttendanceBase(BaseModel):
     member_id: int
-
-class Attendance(AttendanceBase):
-    id: int
     timestamp: datetime
     member_name: str
-    model_config = ConfigDict(from_attributes=True)
 
-# Dashboard models
+    class Config:
+        orm_mode = True
+
+# ✅ Dashboard Stats
 class DashboardStats(BaseModel):
     total_members: int
     active_members: int
     expiring_soon_members: int
     expired_members: int
 
+# ✅ Attendance Chart
 class AttendanceChartData(BaseModel):
     labels: List[str]
     data: List[int]

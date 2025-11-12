@@ -4,6 +4,9 @@ from . import models, schemas, security
 import qrcode
 import os
 
+QR_DIR = "static/qr_codes"
+os.makedirs(QR_DIR, exist_ok=True)
+
 # --- User CRUD ---
 def get_user_by_username(db: Session, username: str):
     return db.query(models.User).filter(models.User.username == username).first()
@@ -18,12 +21,15 @@ def create_user(db: Session, user: schemas.UserCreate):
 
 # --- Member CRUD ---
 def create_member(db: Session, member: schemas.MemberCreate):
+    hashed_pw = security.get_password_hash(member.password)
+
     db_member = models.Member(
         name=member.name,
         phone=member.phone,
         plan=member.plan,
         start_date=member.start_date,
-        expiry_date=member.expiry_date
+        expiry_date=member.expiry_date,
+        hashed_password=hashed_pw
     )
     db.add(db_member)
     db.commit()
@@ -31,10 +37,12 @@ def create_member(db: Session, member: schemas.MemberCreate):
 
     qr_data = str(db_member.id)
     qr_img = qrcode.make(qr_data)
-    qr_dir = "qr_codes"
-    os.makedirs(qr_dir, exist_ok=True)
-    qr_path = os.path.join(qr_dir, f"{db_member.id}.png")
+    qr_path = os.path.join(QR_DIR, f"{db_member.id}.png")
     qr_img.save(qr_path)
+
+    db_member.qr_path = f"/{qr_path.replace(os.sep, '/')}"
+    db.commit()
+    db.refresh(db_member)
 
     return db_member
 
@@ -75,6 +83,8 @@ def update_member(db: Session, member_id: int, member_data: schemas.MemberUpdate
         db_member.plan = member_data.plan
         db_member.start_date = member_data.start_date
         db_member.expiry_date = member_data.expiry_date
+        if member_data.password:
+            db_member.hashed_password = security.get_password_hash(member_data.password)
         db.commit()
         db.refresh(db_member)
     return db_member
@@ -82,7 +92,7 @@ def update_member(db: Session, member_id: int, member_data: schemas.MemberUpdate
 def delete_member(db: Session, member_id: int):
     db_member = db.query(models.Member).filter(models.Member.id == member_id).first()
     if db_member:
-        qr_path = f"qr_codes/{member_id}.png"
+        qr_path = os.path.join(QR_DIR, f"{member_id}.png")
         if os.path.exists(qr_path):
             os.remove(qr_path)
         db.delete(db_member)
